@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+  MyBatis 映射文件（XML 写法）。
+  namespace 必须是 Mapper 接口的全限定名，MyBatis 靠它把 接口方法 ↔ SQL 对应起来：
+  例如调用 UserMapper.findAll() → 执行本文件里 id="findAll" 的那条 SQL。
+-->
+<mapper namespace="com.example.backend.mapper.UserMapper">
+
+    <!-- 查询全部用户；resultType 用了别名 User（来自 mybatis.type-aliases-package 配置） -->
+    <select id="findAll" resultType="User">
+        SELECT id, name, age
+        FROM t_user
+        ORDER BY id
+    </select>
+
+    <!-- 按主键查询；#{id} 是预编译占位符（执行时变成 ?），由 @Param("id") 传入 -->
+    <select id="findById" resultType="User">
+        SELECT id, name, age
+        FROM t_user
+        WHERE id = #{id}
+    </select>
+
+    <!--
+      新增用户：
+      useGeneratedKeys="true" + keyProperty="id"：把数据库自增生成的主键回填到 user 对象的 id 字段，
+      所以 INSERT 后返回给前端的 User 就带着新 id（和 JPA save() 的效果一样）。
+    -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_user (name, age)
+        VALUES (#{name}, #{age})
+    </insert>
+
+    <!-- 按主键更新：返回受影响的行数 -->
+    <update id="update">
+        UPDATE t_user
+        SET name = #{name}, age = #{age}
+        WHERE id = #{id}
+    </update>
+
+    <!-- 按主键删除：返回受影响的行数 -->
+    <delete id="deleteById">
+        DELETE FROM t_user
+        WHERE id = #{id}
+    </delete>
+
+    <!-- 带条件的统计查询 -->
+    <select id="countOlderThan" resultType="int">
+        SELECT COUNT(*)
+        FROM t_user
+        WHERE age &gt; #{age}
+    </select>
+
+</mapper>

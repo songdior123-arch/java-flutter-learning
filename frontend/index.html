@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>简单前后端项目 - 前端页面</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>📦 简单前后端项目</h1>
+        <p class="subtitle">前端：HTML + CSS + JavaScript（VS Code 编写）｜后端：Spring Boot（IDEA / Maven 编译部署）</p>
+
+        <!-- 1. 后端连通性测试 -->
+        <section class="card">
+            <h2>1️⃣ 后端连通性测试</h2>
+            <p>点击按钮调用后端接口 <code>GET /api/hello</code></p>
+            <button id="btnHello" class="btn">🎯 测试后端</button>
+            <pre id="helloResult" class="result">（等待点击...）</pre>
+        </section>
+
+        <!-- 2. 用户管理 CRUD -->
+        <section class="card">
+            <h2>2️⃣ 用户管理（调用后端 CRUD 接口）</h2>
+            <form id="userForm" class="form">
+                <input type="text" id="userName" placeholder="姓名" required>
+                <input type="number" id="userAge" placeholder="年龄" min="1" max="120" required>
+                <button type="submit" class="btn">➕ 新增用户</button>
+            </form>
+            <table id="userTable">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>姓名</th>
+                        <th>年龄</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="userList">
+                    <tr><td colspan="4" class="empty">（加载中...）</td></tr>
+                </tbody>
+            </table>
+        </section>
+
+        <p class="footer">提示：后端服务需在 <code>localhost:8080</code> 运行（IDEA 里启动，或用 <code>java -jar</code> 部署）</p>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
