@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>飘窗动画 + Redis 倒计时</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            overflow: hidden;
+        }
+
+        .panel {
+            background: rgba(255, 255, 255, 0.97);
+            border-radius: 20px;
+            padding: 32px;
+            width: 100%;
+            max-width: 620px;
+            box-shadow: 0 24px 64px rgba(0, 0, 0, 0.28);
+            position: relative;
+            z-index: 10;
+        }
+
+        h1 {
+            margin: 0 0 6px;
+            font-size: 23px;
+            color: #1a1a2e;
+        }
+
+        .subtitle {
+            margin: 0 0 24px;
+            font-size: 13px;
+            color: #7a7a8c;
+            line-height: 1.7;
+        }
+
+        .form-row {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+            margin-bottom: 18px;
+        }
+
+        label {
+            font-size: 14px;
+            color: #3d3d5c;
+            font-weight: 500;
+        }
+
+        input[type="number"] {
+            width: 110px;
+            padding: 10px 12px;
+            font-size: 15px;
+            border: 2px solid #e0e0ec;
+            border-radius: 10px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        input[type="number"]:focus {
+            border-color: #667eea;
+        }
+
+        .quick-btns {
+            display: flex;
+            gap: 6px;
+        }
+
+        .quick-btns button {
+            padding: 8px 13px;
+            font-size: 13px;
+            border: 1px solid #d5d5e6;
+            background: #fff;
+            color: #5a5a75;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.18s;
+        }
+
+        .quick-btns button:hover {
+            background: #667eea;
+            color: #fff;
+            border-color: #667eea;
+        }
+
+        .main-btns {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 22px;
+        }
+
+        .btn {
+            flex: 1;
+            padding: 13px;
+            font-size: 15px;
+            font-weight: 600;
+            border: none;
+            border-radius: 11px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: #fff;
+        }
+
+        .btn-primary:not(:disabled):hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 22px rgba(102, 126, 234, 0.42);
+        }
+
+        .btn-danger {
+            background: #fff;
+            color: #e74c3c;
+            border: 2px solid #fecaca;
+        }
+
+        .btn-danger:not(:disabled):hover {
+            background: #fef2f2;
+        }
+
+        /* 状态卡片 */
+        .status-card {
+            background: #f7f8fd;
+            border-radius: 14px;
+            padding: 18px 20px;
+            border-left: 4px solid #cbd5e1;
+            transition: all 0.3s;
+        }
+
+        .status-card.running {
+            background: #f0fdf4;
+            border-left-color: #22c55e;
+        }
+
+        .status-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 14px;
+            padding: 5px 0;
+        }
+
+        .status-row .label {
+            color: #71717a;
+        }
+
+        .status-row .value {
+            font-weight: 600;
+            color: #1a1a2e;
+            font-family: "SF Mono", Consolas, monospace;
+        }
+
+        .big-remain {
+            font-size: 40px;
+            font-weight: 700;
+            color: #667eea;
+            text-align: center;
+            padding: 8px 0 4px;
+            font-family: "SF Mono", Consolas, monospace;
+            letter-spacing: -1px;
+        }
+
+        .big-remain.idle {
+            font-size: 17px;
+            color: #a1a1b5;
+            font-weight: 500;
+            letter-spacing: 0;
+        }
+
+        /* 进度条 */
+        .progress-track {
+            height: 7px;
+            background: #e5e7f0;
+            border-radius: 4px;
+            overflow: hidden;
+            margin: 10px 0 4px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            border-radius: 4px;
+            background: linear-gradient(90deg, #22c55e, #667eea);
+            transition: width 0.95s linear;
+        }
+
+        /* Redis 教学区 */
+        .redis-tip {
+            margin-top: 20px;
+            padding: 14px 16px;
+            background: #fff8e6;
+            border: 1px solid #fde68a;
+            border-radius: 12px;
+            font-size: 12.5px;
+            color: #7a5c00;
+            line-height: 1.85;
+        }
+
+        .redis-tip strong {
+            color: #b45309;
+        }
+
+        .redis-tip code {
+            background: #fff;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: "SF Mono", Consolas, monospace;
+            color: #b45309;
+            border: 1px solid #fde68a;
+        }
+
+        .err {
+            margin-top: 12px;
+            padding: 11px 14px;
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            border-radius: 10px;
+            color: #b91c1c;
+            font-size: 13px;
+            display: none;
+        }
+
+        /* ============ 飘窗本体 ============ */
+        #floatBox {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 190px;
+            padding: 18px 16px;
+            background: linear-gradient(135deg, #ff6b9d, #feca57);
+            color: #fff;
+            border-radius: 18px;
+            box-shadow: 0 14px 40px rgba(255, 107, 157, 0.5);
+            text-align: center;
+            font-size: 14px;
+            font-weight: 600;
+            z-index: 9999;
+            pointer-events: none;
+            display: none;
+            /* 用 transform 做位移，性能比改 top/left 好（走 GPU 合成） */
+            will-change: transform;
+        }
+
+        #floatBox .fw-title {
+            font-size: 15px;
+            margin-bottom: 6px;
+        }
+
+        #floatBox .fw-count {
+            font-size: 30px;
+            font-family: "SF Mono", Consolas, monospace;
+            line-height: 1.15;
+        }
+
+        #floatBox .fw-hint {
+            font-size: 11px;
+            opacity: 0.9;
+            margin-top: 4px;
+            font-weight: 400;
+        }
+    </style>
+</head>
+<body>
+
+<!-- 飘窗本体：位置由 JS 用 transform 控制 -->
+<div id="floatBox">
+    <div class="fw-title">🎈 我在飘</div>
+    <div class="fw-count" id="floatCount">0</div>
+    <div class="fw-hint">秒后自动停止</div>
+</div>
+
+<div class="panel">
+    <h1>🎈 飘窗动画 + Redis 倒计时</h1>
+    <p class="subtitle">
+        设置飘窗持续多久，它就在页面上一直飘；倒计时的「剩余秒数」由后端 Redis 的
+        <strong>TTL（键过期）</strong>提供，刷新页面也不会丢。
+    </p>
+
+    <div class="form-row">
+        <label for="durationInput">飘窗时长</label>
+        <input type="number" id="durationInput" value="30" min="1" max="3600">
+        <span style="color:#7a7a8c;font-size:14px;">秒</span>
+        <div class="quick-btns">
+            <button data-sec="10">10s</button>
+            <button data-sec="30">30s</button>
+            <button data-sec="60">60s</button>
+            <button data-sec="120">2min</button>
+        </div>
+    </div>
+
+    <div class="main-btns">
+        <button class="btn btn-primary" id="startBtn">🚀 开始飘</button>
+        <button class="btn btn-danger" id="stopBtn" disabled>⏹ 停止</button>
+    </div>
+
+    <div class="status-card" id="statusCard">
+        <div class="big-remain idle" id="bigRemain">当前没有飘窗</div>
+        <div class="progress-track">
+            <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <div class="status-row">
+            <span class="label">Redis Key</span>
+            <span class="value" id="keyText">floating:window:current</span>
+        </div>
+        <div class="status-row">
+            <span class="label">剩余 TTL</span>
+            <span class="value" id="ttlText">-2 (不存在)</span>
+        </div>
+        <div class="status-row">
+            <span class="label">启动时间</span>
+            <span class="value" id="startedText">—</span>
+        </div>
+        <div class="status-row">
+            <span class="label">累计启动次数</span>
+            <span class="value" id="totalText">0</span>
+        </div>
+    </div>
+
+    <div class="redis-tip">
+        <strong>💡 Redis 在这里做了什么：</strong><br>
+        1️⃣ 点「开始飘」→ 后端执行 <code>SET floating:window:current &lt;时间&gt; EX &lt;秒数&gt;</code>，
+        写入的同时设置过期时间<br>
+        2️⃣ 前端每秒请求 <code>/api/floating/status</code> → 后端执行 <code>TTL</code> 命令拿剩余秒数<br>
+        3️⃣ 时间一到，<strong>Redis 自动删除这个 key</strong>，TTL 返回 <code>-2</code>，
+        前端立刻知道「飘窗该停了」——全程不需要任何定时任务<br>
+        4️⃣ 点「停止」→ 后端执行 <code>DEL</code> 立即删除
+    </div>
+
+    <div class="err" id="errBox"></div>
+</div>
+
+<script>
+    // ============================================================
+    // 配置
+    // ============================================================
+    const API_BASE = 'http://localhost:8080/api/floating';
+
+    // ============================================================
+    // DOM 引用
+    // ============================================================
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const durationInput = document.getElementById('durationInput');
+    const statusCard = document.getElementById('statusCard');
+    const bigRemain = document.getElementById('bigRemain');
+    const progressFill = document.getElementById('progressFill');
+    const ttlText = document.getElementById('ttlText');
+    const startedText = document.getElementById('startedText');
+    const totalText = document.getElementById('totalText');
+    const errBox = document.getElementById('errBox');
+    const floatBox = document.getElementById('floatBox');
+    const floatCount = document.getElementById('floatCount');
+
+    // ============================================================
+    // 飘窗动画状态
+    // ============================================================
+    let floatAnim = null;      // requestAnimationFrame 的 id
+    let floatPos = { x: 100, y: 100 };   // 当前位置（px）
+    let floatVel = { x: 2.4, y: 1.9 };   // 速度向量（每帧位移）
+    let pollTimer = null;      // 轮询定时器
+    let totalSeconds = 0;      // 本次飘窗总时长（算进度条用）
+
+    // ============================================================
+    // 1. 飘窗动画（纯前端，用 requestAnimationFrame）
+    // ============================================================
+    function startFloatAnimation() {
+        stopFloatAnimation();
+        floatBox.style.display = 'block';
+
+        const el = floatBox;
+        // 初始位置：随机放在页面中间偏右区域
+        floatPos.x = window.innerWidth * 0.55 + Math.random() * 80;
+        floatPos.y = window.innerHeight * 0.15 + Math.random() * 80;
+        // 随机方向，避免每次都一样
+        floatVel.x = (Math.random() > 0.5 ? 1 : -1) * (2 + Math.random() * 1.5);
+        floatVel.y = (Math.random() > 0.5 ? 1 : -1) * (1.5 + Math.random() * 1.2);
+
+        function step() {
+            const w = el.offsetWidth;
+            const h = el.offsetHeight;
+            const maxX = window.innerWidth - w;
+            const maxY = window.innerHeight - h;
+
+            // 移动
+            floatPos.x += floatVel.x;
+            floatPos.y += floatVel.y;
+
+            // 撞墙反弹（碰到左/右边界就反向）
+            if (floatPos.x <= 0) {
+                floatPos.x = 0;
+                floatVel.x = Math.abs(floatVel.x);   // 强制往右
+            } else if (floatPos.x >= maxX) {
+                floatPos.x = maxX;
+                floatVel.x = -Math.abs(floatVel.x);  // 强制往左
+            }
+            if (floatPos.y <= 0) {
+                floatPos.y = 0;
+                floatVel.y = Math.abs(floatVel.y);   // 强制往下
+            } else if (floatPos.y >= maxY) {
+                floatPos.y = maxY;
+                floatVel.y = -Math.abs(floatVel.y);  // 强制往上
+            }
+
+            // 用 transform 移动（GPU 合成，比 top/left 流畅）
+            el.style.transform = `translate3d(${floatPos.x}px, ${floatPos.y}px, 0)`;
+
+            floatAnim = requestAnimationFrame(step);
+        }
+
+        floatAnim = requestAnimationFrame(step);
+    }
+
+    function stopFloatAnimation() {
+        if (floatAnim !== null) {
+            cancelAnimationFrame(floatAnim);
+            floatAnim = null;
+        }
+        floatBox.style.display = 'none';
+    }
+
+    // ============================================================
+    // 2. 调用后端接口
+    // ============================================================
+    async function apiStart(seconds) {
+        const resp = await fetch(`${API_BASE}/start`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ durationSeconds: seconds })
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.error) {
+            throw new Error(data.error || `HTTP ${resp.status}`);
+        }
+        return data;
+    }
+
+    async function apiStatus() {
+        const resp = await fetch(`${API_BASE}/status`);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        return resp.json();
+    }
+
+    async function apiStop() {
+        const resp = await fetch(`${API_BASE}/stop`, { method: 'POST' });
+        return resp.json();
+    }
+
+    // ============================================================
+    // 3. 界面渲染
+    // ============================================================
+    function render(data) {
+        const active = data.active === true;
+        const remaining = Number(data.remainingSeconds || 0);
+
+        // 大数字
+        if (active) {
+            bigRemain.textContent = remaining;
+            bigRemain.classList.remove('idle');
+            statusCard.classList.add('running');
+            floatCount.textContent = remaining;
+        } else {
+            bigRemain.textContent = '当前没有飘窗';
+            bigRemain.classList.add('idle');
+            statusCard.classList.remove('running');
+        }
+
+        // 进度条：剩余 / 总时长
+        if (active && totalSeconds > 0) {
+            progressFill.style.width = `${(remaining / totalSeconds) * 100}%`;
+        } else {
+            progressFill.style.width = '0%';
+        }
+
+        // TTL 显示（active 时显示剩余秒，否则显示 -2）
+        ttlText.textContent = active ? remaining : '-2 (不存在)';
+        startedText.textContent = data.startedAt || '—';
+        totalText.textContent = data.totalCount ?? 0;
+
+        // 按钮状态
+        startBtn.disabled = active;
+        stopBtn.disabled = !active;
+    }
+
+    // ============================================================
+    // 4. 轮询：每秒问后端一次（后端再问 Redis 要 TTL）
+    // ============================================================
+    function startPolling() {
+        stopPolling();
+        pollTimer = setInterval(async () => {
+            try {
+                const data = await apiStatus();
+                render(data);
+                if (data.active === true) {
+                    if (floatAnim === null) startFloatAnimation();
+                } else {
+                    stopFloatAnimation();
+                }
+            } catch (err) {
+                stopPolling();
+                stopFloatAnimation();
+                showErr('无法连接后端，请确认后端已启动：' + err.message);
+            }
+        }, 1000);
+    }
+
+    function stopPolling() {
+        if (pollTimer !== null) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+        }
+    }
+
+    function showErr(msg) {
+        errBox.textContent = '❌ ' + msg;
+        errBox.style.display = 'block';
+        setTimeout(() => { errBox.style.display = 'none'; }, 6000);
+    }
+
+    // ============================================================
+    // 5. 事件绑定
+    // ============================================================
+    startBtn.addEventListener('click', async () => {
+        const seconds = parseInt(durationInput.value, 10);
+        if (isNaN(seconds) || seconds < 1 || seconds > 3600) {
+            showErr('请输入 1 ~ 3600 之间的秒数');
+            return;
+        }
+        startBtn.disabled = true;
+        try {
+            totalSeconds = seconds;
+            const data = await apiStart(seconds);
+            render(data);
+            startFloatAnimation();
+            startPolling();
+        } catch (err) {
+            showErr(err.message);
+            startBtn.disabled = false;
+        }
+    });
+
+    stopBtn.addEventListener('click', async () => {
+        try {
+            const data = await apiStop();
+            render(data);
+            stopFloatAnimation();
+            stopPolling();
+        } catch (err) {
+            showErr('停止失败：' + err.message);
+        }
+    });
+
+    // 快捷时长按钮
+    document.querySelectorAll('.quick-btns button').forEach(btn => {
+        btn.addEventListener('click', () => {
+            durationInput.value = btn.dataset.sec;
+        });
+    });
+
+    // ============================================================
+    // 6. 页面加载：先查一次状态（刷新页面后能恢复飘窗）
+    // ============================================================
+    (async function init() {
+        try {
+            const data = await apiStatus();
+            totalSeconds = data.remainingSeconds || 0;
+            render(data);
+            if (data.active === true) {
+                startFloatAnimation();
+                startPolling();
+            }
+        } catch (err) {
+            showErr('后端未连接，请先启动后端：' + err.message);
+        }
+    })();
+</script>
+</body>
+</html>

@@ -18,6 +18,16 @@ if not %errorlevel%==0 (
 )
 echo [OK] MySQL 运行中
 
+rem 1.5 检查 Redis 是否在运行（飘窗功能依赖它）
+netstat -ano | findstr ":6379 " | findstr LISTENING >nul
+if not %errorlevel%==0 (
+    echo [警告] Redis 没有运行！后端能启动，但飘窗接口会报错。
+    echo        如需使用飘窗功能，请另外双击运行: start-redis.bat
+    echo.
+) else (
+    echo [OK] Redis 运行中
+)
+
 rem 2. 检查 jar 是否存在
 if not exist "D:\workbuddy\2026-12-17-18-12-27\backend\target\backend-1.0.0.jar" (
     echo [错误] 找不到 jar 文件，请先编译：
