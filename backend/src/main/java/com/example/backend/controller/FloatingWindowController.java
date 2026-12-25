@@ -30,26 +30,30 @@ public class FloatingWindowController {
     }
 
     /**
-     * 启动飘窗。
+     * 启动飘窗（按分钟设置）。
      *
      * <p>请求示例：
      * <pre>
      * POST /api/floating/start
      * Content-Type: application/json
-     * {"durationSeconds": 30}
+     * {"durationMinutes": 2}
      * </pre>
      *
-     * @param body 至少包含 durationSeconds 字段
+     * @param body 至少包含 durationMinutes 字段（单位：分钟，1~60）
      */
     @PostMapping("/start")
     public Map<String, Object> start(@RequestBody Map<String, Object> body) {
-        Object raw = body.get("durationSeconds");
+        // 兼容两种参数名，方便前端调试
+        Object raw = body.get("durationMinutes");
         if (raw == null) {
-            throw new IllegalArgumentException("缺少参数 durationSeconds");
+            raw = body.get("minutes");
+        }
+        if (raw == null) {
+            throw new IllegalArgumentException("缺少参数 durationMinutes（单位：分钟）");
         }
         // 前端可能传数字或字符串，统一转成 int
-        int durationSeconds = Integer.parseInt(String.valueOf(raw));
-        return floatingWindowService.start(durationSeconds);
+        int durationMinutes = Integer.parseInt(String.valueOf(raw));
+        return floatingWindowService.start(durationMinutes);
     }
 
     /** 查询飘窗当前状态（剩余秒数由 Redis TTL 提供） */

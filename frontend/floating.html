@@ -244,7 +244,7 @@
             position: fixed;
             top: 0;
             left: 0;
-            width: 190px;
+            width: 200px;
             padding: 18px 16px;
             background: linear-gradient(135deg, #ff6b9d, #feca57);
             color: #fff;
@@ -285,25 +285,25 @@
 <div id="floatBox">
     <div class="fw-title">🎈 我在飘</div>
     <div class="fw-count" id="floatCount">0</div>
-    <div class="fw-hint">秒后自动停止</div>
+    <div class="fw-hint" id="floatHint">后自动停止</div>
 </div>
 
 <div class="panel">
     <h1>🎈 飘窗动画 + Redis 倒计时</h1>
     <p class="subtitle">
-        设置飘窗持续多久，它就在页面上一直飘；倒计时的「剩余秒数」由后端 Redis 的
+        设置飘窗持续多少<strong>分钟</strong>，它就在页面上一直飘；倒计时的「剩余时间」由后端 Redis 的
         <strong>TTL（键过期）</strong>提供，刷新页面也不会丢。
     </p>
 
     <div class="form-row">
         <label for="durationInput">飘窗时长</label>
-        <input type="number" id="durationInput" value="30" min="1" max="3600">
-        <span style="color:#7a7a8c;font-size:14px;">秒</span>
+        <input type="number" id="durationInput" value="1" min="1" max="60" step="1">
+        <span style="color:#7a7a8c;font-size:14px;">分钟</span>
         <div class="quick-btns">
-            <button data-sec="10">10s</button>
-            <button data-sec="30">30s</button>
-            <button data-sec="60">60s</button>
-            <button data-sec="120">2min</button>
+            <button data-min="1">1 分钟</button>
+            <button data-min="2">2 分钟</button>
+            <button data-min="5">5 分钟</button>
+            <button data-min="10">10 分钟</button>
         </div>
     </div>
 
@@ -316,6 +316,14 @@
         <div class="big-remain idle" id="bigRemain">当前没有飘窗</div>
         <div class="progress-track">
             <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <div class="status-row">
+            <span class="label">剩余时间</span>
+            <span class="value" id="remainText">—</span>
+        </div>
+        <div class="status-row">
+            <span class="label">总时长</span>
+            <span class="value" id="totalTimeText">—</span>
         </div>
         <div class="status-row">
             <span class="label">Redis Key</span>
@@ -338,8 +346,9 @@
     <div class="redis-tip">
         <strong>💡 Redis 在这里做了什么：</strong><br>
         1️⃣ 点「开始飘」→ 后端执行 <code>SET floating:window:current &lt;时间&gt; EX &lt;秒数&gt;</code>，
-        写入的同时设置过期时间<br>
-        2️⃣ 前端每秒请求 <code>/api/floating/status</code> → 后端执行 <code>TTL</code> 命令拿剩余秒数<br>
+        写入的同时设置过期时间（界面按<strong>分钟</strong>设置，后端换算成秒写入 Redis）<br>
+        2️⃣ 前端每秒请求 <code>/api/floating/status</code> → 后端执行 <code>TTL</code> 命令拿剩余秒数，
+        再换算成 <code>m:ss</code> 展示<br>
         3️⃣ 时间一到，<strong>Redis 自动删除这个 key</strong>，TTL 返回 <code>-2</code>，
         前端立刻知道「飘窗该停了」——全程不需要任何定时任务<br>
         4️⃣ 点「停止」→ 后端执行 <code>DEL</code> 立即删除
@@ -363,6 +372,8 @@
     const statusCard = document.getElementById('statusCard');
     const bigRemain = document.getElementById('bigRemain');
     const progressFill = document.getElementById('progressFill');
+    const remainText = document.getElementById('remainText');
+    const totalTimeText = document.getElementById('totalTimeText');
     const ttlText = document.getElementById('ttlText');
     const startedText = document.getElementById('startedText');
     const totalText = document.getElementById('totalText');
@@ -440,11 +451,11 @@
     // ============================================================
     // 2. 调用后端接口
     // ============================================================
-    async function apiStart(seconds) {
+    async function apiStart(minutes) {
         const resp = await fetch(`${API_BASE}/start`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ durationSeconds: seconds })
+            body: JSON.stringify({ durationMinutes: minutes })
         });
         const data = await resp.json();
         if (!resp.ok || data.error) {
@@ -465,18 +476,39 @@
     }
 
     // ============================================================
+    // 工具：秒 → "m 分 s 秒" 可读格式
+    //   formatDuration(125) → "2:05"
+    //   formatDuration(60)  → "1:00"
+    //   formatDuration(8)   → "0:08"
+    // ============================================================
+    function formatDuration(totalSec) {
+        const s = Math.max(0, Math.floor(totalSec));
+        const m = Math.floor(s / 60);
+        const sec = s % 60;
+        return `${m}:${String(sec).padStart(2, '0')}`;
+    }
+
+    /** 秒 → 分钟描述，例如 125 → "2.1 分钟" */
+    function toMinutesText(totalSec) {
+        if (!totalSec || totalSec <= 0) return '—';
+        return (Math.round(totalSec / 6) / 10) + ' 分钟';
+    }
+
+    // ============================================================
     // 3. 界面渲染
     // ============================================================
     function render(data) {
         const active = data.active === true;
         const remaining = Number(data.remainingSeconds || 0);
+        const totalSec = Number(data.totalSeconds || 0);
 
-        // 大数字
+        // 大数字：显示 m:ss 格式
         if (active) {
-            bigRemain.textContent = remaining;
+            bigRemain.textContent = formatDuration(remaining);
             bigRemain.classList.remove('idle');
             statusCard.classList.add('running');
-            floatCount.textContent = remaining;
+            // 飘窗上的数字也用 m:ss，更符合分钟维度
+            floatCount.textContent = formatDuration(remaining);
         } else {
             bigRemain.textContent = '当前没有飘窗';
             bigRemain.classList.add('idle');
@@ -484,13 +516,18 @@
         }
 
         // 进度条：剩余 / 总时长
-        if (active && totalSeconds > 0) {
-            progressFill.style.width = `${(remaining / totalSeconds) * 100}%`;
+        // 后端已用 Redis Hash 存了 totalSeconds，任何时刻都能直接拿到总时长；
+        // 这里保留 || 兜底只是为了页面刚打开、第一帧还没请求到后端时不出错
+        const baseTotal = totalSec > 0 ? totalSec : totalSeconds;
+        if (active && baseTotal > 0) {
+            progressFill.style.width = `${(remaining / baseTotal) * 100}%`;
         } else {
             progressFill.style.width = '0%';
         }
 
-        // TTL 显示（active 时显示剩余秒，否则显示 -2）
+        // 文字信息
+        remainText.textContent = active ? `${formatDuration(remaining)}（${toMinutesText(remaining)}）` : '—';
+        totalTimeText.textContent = toMinutesText(baseTotal);
         ttlText.textContent = active ? remaining : '-2 (不存在)';
         startedText.textContent = data.startedAt || '—';
         totalText.textContent = data.totalCount ?? 0;
@@ -539,15 +576,15 @@
     // 5. 事件绑定
     // ============================================================
     startBtn.addEventListener('click', async () => {
-        const seconds = parseInt(durationInput.value, 10);
-        if (isNaN(seconds) || seconds < 1 || seconds > 3600) {
-            showErr('请输入 1 ~ 3600 之间的秒数');
+        const minutes = parseInt(durationInput.value, 10);
+        if (isNaN(minutes) || minutes < 1 || minutes > 60) {
+            showErr('请输入 1 ~ 60 之间的分钟数');
             return;
         }
         startBtn.disabled = true;
         try {
-            totalSeconds = seconds;
-            const data = await apiStart(seconds);
+            totalSeconds = minutes * 60;   // 前端也换算成秒，算进度条用
+            const data = await apiStart(minutes);
             render(data);
             startFloatAnimation();
             startPolling();
@@ -571,7 +608,7 @@
     // 快捷时长按钮
     document.querySelectorAll('.quick-btns button').forEach(btn => {
         btn.addEventListener('click', () => {
-            durationInput.value = btn.dataset.sec;
+            durationInput.value = btn.dataset.min;
         });
     });
 
@@ -581,7 +618,8 @@
     (async function init() {
         try {
             const data = await apiStatus();
-            totalSeconds = data.remainingSeconds || 0;
+            // 从后端 totalSeconds 恢复（后端用 Hash 存了总时长，刷新页面也不丢）
+            totalSeconds = data.totalSeconds > 0 ? data.totalSeconds : (data.remainingSeconds || 0);
             render(data);
             if (data.active === true) {
                 startFloatAnimation();
